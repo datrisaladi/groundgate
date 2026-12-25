@@ -104,8 +104,10 @@ An uncalibrated gate always abstains, as does one with too few calibration examp
 
 - The unsupported queries are made by deleting documents. Questions users ask that a corpus cannot answer may look different.
 - BEIR relevance judgements are incomplete, so some "unsupported" queries may still have an unjudged relevant document in the ranking.
-- For every score except logistic, self-calibration ignores the source corpus, so its 12 pairs are really 4 distinct target results. Four corpora are not enough to claim generality.
+- For every score except logistic, the in-domain, target-label and self-calibration rows ignore the source corpus, so their 12 pairs are really 4 distinct target results. Four corpora are not enough to claim generality.
 - Pseudo-query lengths are drawn from the lengths of all target queries, including test queries. No labels or text are used, but it is transductive.
+- The target-label rows are favoured by the setup: calibration and test queries come from the same query set, so the mean rate is expected to meet alpha. With ten labels a single split varies a lot (standard deviation 0.048 to 0.125 with BM25).
+- The weights for weighted conformal are fitted on unmodified rankings and applied to deleted ones, so its theoretical guarantee does not apply here.
 - Bootstrap intervals resample test queries only. They leave out calibration variability and are not corrected for multiple comparisons.
 - "Supported" means a relevant document was retrieved. It does not mean a generated answer would be correct. No language model was used.
 - The library gate offers BM25 with the normalised score only; the other scores live in the experiment code. Its self-calibration defaults to 10-word pseudo-queries, so set `query_words` to match your users' queries.
