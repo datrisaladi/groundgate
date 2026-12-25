@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .conformal import conformal_threshold
+from .prefix import partial_deletion_threshold
 from .pseudo import make_pseudo_query
 from .retrieval import BM25Index, drop_docs
 
@@ -38,6 +39,22 @@ class GroundGate:
     def calibrate(self, unsupported_queries, alpha=0.1):
         """Calibrate on real queries known to have no support in the corpus (preferred)."""
         self.threshold = conformal_threshold(self._score(list(unsupported_queries))[1], alpha)
+        return self.threshold
+
+    def calibrate_from_queries(self, queries, alpha=0.1, judge=None, depth=0):
+        """Calibrate on ordinary target queries. Controls the false-answer rate for the same
+        kind of queries once their supporting documents are gone.
+
+        depth=0 needs no labels. With depth=J, judge(query, doc_index) -> bool is asked about
+        at most the first J results of each query, which gives a less cautious threshold.
+        """
+        queries = list(queries)
+        if depth and judge is None:
+            raise ValueError("depth > 0 needs a judge function")
+        ids, sc = self.index.search(queries, depth=min(depth + 1, len(self.docs)))
+        rel = [(lambda d, q=q: bool(judge(q, d))) for q in queries]
+        self.threshold = partial_deletion_threshold(
+            list(zip(ids, sc)), rel, alpha, depth, norms=self.index.query_norm(queries))
         return self.threshold
 
     def self_calibrate(self, alpha=0.1, n=300, kind="sentence", query_words=10, seed=0):
