@@ -3,7 +3,7 @@ import pytest
 
 from groundgate import GroundGate
 from groundgate.conformal import conformal_threshold
-from groundgate.prefix import mean5, partial_deletion_score, partial_deletion_threshold, top1
+from groundgate.prefix import lazy_threshold, mean5, partial_deletion_score, partial_deletion_threshold, top1
 
 
 def ranking(rng, n=40):
@@ -57,6 +57,35 @@ def test_gate_api():
     judged = gate.calibrate_from_queries(qs, alpha=0.1, judge=lambda q, d: q.split()[0] == f"topic{d}", depth=1)
     assert judged < free < np.inf
     assert gate.decide("topic25 word25").answer
+    asked = []
+    lazy = gate.calibrate_from_queries(qs, judge=lambda q, d: asked.append(d) or q.split()[0] == f"topic{d}")
+    assert lazy == pytest.approx(judged) and len(asked) == gate.judgements
+    assert gate.calibrate_from_queries(qs, judge=lambda q, d: q.split()[0] == f"topic{d}", budget=1) >= lazy
     with pytest.raises(ValueError):
         gate.calibrate_from_queries(qs, depth=1)
     assert conformal_threshold([1.0], 0.1) == np.inf
+
+
+@pytest.mark.parametrize("g", [top1, mean5])
+def test_lazy_judging_equals_full_judging_and_any_budget_is_safe(g):
+    rng = np.random.default_rng(3)
+    for _ in range(60):
+        rk = [ranking(rng) for _ in range(50)]
+        rel = [set(rng.choice(i[:8], rng.integers(0, 4), replace=False).tolist()) for i, _ in rk]
+        z = rng.uniform(1, 2, 50)
+        full = partial_deletion_threshold(rk, rel, 0.1, 30, g, z)
+        t, used = lazy_threshold(rk, rel, 0.1, g, z)
+        assert t == pytest.approx(full, abs=1e-12) and used < 50 * (1 if g is top1 else 5)
+        previous = np.inf
+        for b in (0, 2, 5, 10):
+            tb, ub = lazy_threshold(rk, rel, 0.1, g, z, budget=b)
+            assert ub <= b and full - 1e-12 <= tb <= previous + 1e-12
+            previous = tb
+        assert lazy_threshold(rk, rel, 0.1, g, z, budget=0)[0] == pytest.approx(
+            partial_deletion_threshold(rk, rel, 0.1, 0, g, z))
+    assert lazy_threshold(rk[:5], rel[:5], 0.1)[0] == np.inf
+
+
+def test_threshold_reads_as_many_scores_as_g_needs():
+    rk = [(np.arange(12), np.linspace(1, 0.1, 12))] * 20
+    assert partial_deletion_threshold(rk, [set()] * 20, 0.1, g=mean5) == pytest.approx(np.linspace(1, 0.1, 12)[:5].mean())

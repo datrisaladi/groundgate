@@ -1,6 +1,7 @@
 """Download the BEIR zips used in the study into data/ (TLS-verified, JSONL/TSV only)."""
 import shutil
 import sys
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -18,6 +19,24 @@ PINNED = {  # held-out corpora of the confirmatory study
 WANTED = ("corpus.jsonl", "queries.jsonl", "qrels/test.tsv")
 
 
+def save(url, path, tries=6):
+    """Download with retries; the final name appears only once the size matches."""
+    part = path.with_suffix(".part")
+    for k in range(tries):
+        try:
+            with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:
+                shutil.copyfileobj(r, f)
+                size = r.headers.get("Content-Length")
+            if size is None or part.stat().st_size == int(size):
+                part.replace(path)
+                return
+        except OSError:
+            if k == tries - 1:
+                raise
+        time.sleep(3 * (k + 1))
+    raise OSError(f"incomplete download: {url}")
+
+
 def fetch(name: str) -> Path:
     out = DATA / name
     if all((out / Path(w).name).exists() for w in WANTED):
@@ -26,9 +45,8 @@ def fetch(name: str) -> Path:
     if name in PINNED:
         repo, rev = PINNED[name]
         for w in WANTED:
-            with urllib.request.urlopen(HF.format(repo, rev, w), timeout=60) as r, \
-                    open(out / Path(w).name, "wb") as f:
-                shutil.copyfileobj(r, f)
+            if not (out / Path(w).name).exists():
+                save(HF.format(repo, rev, w), out / Path(w).name)
         return out
     archive = DATA / f"{name}.zip"
     with urllib.request.urlopen(BASE.format(name), timeout=60) as r, open(archive, "wb") as f:

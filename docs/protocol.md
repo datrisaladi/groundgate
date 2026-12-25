@@ -21,3 +21,12 @@ Written and committed before any result on the held-out corpora was computed.
 **Secondary, outside the guarantee:** the false-answer rate on real questions from the other three forums, which the corpus was not built to answer.
 
 No setting may change after held-out results are seen. Anything added later is labelled exploratory.
+
+---
+
+# Changes after the held-out results (25 December 2026)
+
+1. **ArguAna correction.** ArguAna queries are corpus documents, and copies must be excluded from their own rankings. For 107 of the 1,401 queries the copy has another identifier and had been missed. Copies are now matched by text. This changes the development results and the thresholds moved from ArguAna, not the proposed rule on held-out corpora. Everything was rerun. Moved thresholds above the target went from 78 to 82 of 120 (BM25 and TF-IDF).
+2. **Lazy judging** (`lazy_threshold`) was added after an independent review pointed out that only an upper order statistic is needed. It returns the fully judged threshold, whose rate and coverage were already planned results. Only its number of judgements is new.
+3. **Exact expected rates**, the comparison with a gate that answers at random, and the share of all queries answered were added (`experiments/added.py`).
+4. The dense retriever had not been evaluated when items 1 to 3 were decided.

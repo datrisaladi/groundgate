@@ -35,7 +35,7 @@ class Dense:
 
     model = None
 
-    def __init__(self, texts):
+    def __init__(self, texts, cache=None):
         import torch
         from sentence_transformers import SentenceTransformer
         torch.set_num_threads(3)
@@ -43,7 +43,18 @@ class Dense:
             Dense.model = SentenceTransformer(MODEL, device="cpu", local_files_only=True,
                                               model_kwargs={"use_safetensors": True})
             Dense.model.max_seq_length = 128
-        self.E = self.encode([t[:1200] for t in texts])
+        parts = []
+        for a in range(0, len(texts), 1024):  # saved piece by piece, so a stopped run can resume
+            f = cache / f"{a}.npy" if cache else None
+            if f is not None and f.exists():
+                parts.append(np.load(f))
+                continue
+            parts.append(self.encode([t[:1200] for t in texts[a:a + 1024]]))
+            if f is not None:
+                cache.mkdir(parents=True, exist_ok=True)
+                np.save(f.with_suffix(".tmp.npy"), parts[-1])
+                f.with_suffix(".tmp.npy").replace(f)
+        self.E = np.vstack(parts)
         self.n_docs = len(texts)
 
     def encode(self, texts):
@@ -96,7 +107,7 @@ def features(job):
         if out.exists():
             continue
         t0 = time.time()
-        ix = KINDS[kind](full)
+        ix = Dense(full, ROOT / "data" / "emb" / name) if kind == "dense" else KINDS[kind](full)
         ids, sc = ix.search(qs, depth)
         z = ix.query_norm(qs)
         rk = [drop_docs(i, s, d, len(i) - len(d)) for i, s, d in zip(ids, sc, sd)]
@@ -106,6 +117,9 @@ def features(job):
                 o[f"{gn}_{J}"] = np.array([partial_deletion_score(i, s, r, J, g, keep)[0] for (i, s), r in zip(rk, rel)])
             o[f"{gn}_full"] = np.array([partial_deletion_score(i, s, r, len(i), g, keep)[0] for (i, s), r in zip(rk, rel)])
         o["stop"] = np.array([next((j + 1 for j, d in enumerate(i) if int(d) not in r), len(i)) for (i, _), r in zip(rk, rel)])
+        w = min(60, min(len(i) for i, _ in rk))  # the leading results, for lazy judging
+        o["lead_s"] = np.array([s[:w] for _, s in rk])
+        o["lead_r"] = np.array([[int(d) in r for d in i[:w]] for (i, _), r in zip(rk, rel)])
         if foreign:
             fs = ix.search(foreign, 10)[1]
             o["foreign_top1"], o["foreign_mean5"], o["foreign_z"] = fs[:, 0], fs[:, :5].mean(1), ix.query_norm(foreign)
@@ -187,13 +201,15 @@ if __name__ == "__main__":
     if sys.argv[1] == "features":
         from download import fetch
         order = ["fiqa", "physics", "programmers", "scidocs", "android", "mathematica", "arguana", "scifact", "nfcorpus"]
-        for d in order:
+        order = [d for d in order if d in sys.argv[3:]] or order
+        for d in (FORUMS if set(order) & set(FORUMS) else []) + order:
             fetch(d)
         if sys.argv[2] == "lexical":
             with ProcessPoolExecutor(2) as pool:
                 list(pool.map(features, [(d, ["bm25", "tfidf"]) for d in order]))
         else:
             for d in ["scidocs", "android", "mathematica", "programmers", "physics", "scifact", "nfcorpus", "arguana"]:
-                features((d, ["dense"]))
+                if d in order:
+                    features((d, ["dense"]))
     else:
         evaluate()

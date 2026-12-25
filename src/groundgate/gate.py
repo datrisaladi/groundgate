@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .conformal import conformal_threshold
-from .prefix import partial_deletion_threshold
+from .prefix import lazy_threshold, partial_deletion_threshold
 from .pseudo import make_pseudo_query
 from .retrieval import BM25Index, drop_docs
 
@@ -37,24 +37,29 @@ class GroundGate:
         return ids, sc[:, 0] / self.index.query_norm(queries)
 
     def calibrate(self, unsupported_queries, alpha=0.1):
-        """Calibrate on real queries known to have no support in the corpus (preferred)."""
+        """Calibrate on real queries known to have no support in the corpus."""
         self.threshold = conformal_threshold(self._score(list(unsupported_queries))[1], alpha)
         return self.threshold
 
-    def calibrate_from_queries(self, queries, alpha=0.1, judge=None, depth=0):
-        """Calibrate on ordinary target queries. Controls the false-answer rate for the same
-        kind of queries once their supporting documents are gone.
+    def calibrate_from_queries(self, queries, alpha=0.1, judge=None, depth=None, budget=None):
+        """Calibrate on ordinary target queries (recommended). Controls the false-answer rate
+        for the same kind of queries once their supporting documents are gone.
 
-        depth=0 needs no labels. With depth=J, judge(query, doc_index) -> bool is asked about
-        at most the first J results of each query, which gives a less cautious threshold.
+        Without a judge no labels are needed, but at most a share alpha of queries is answered.
+        judge(query, doc_index) -> bool says whether a result is relevant; if unsure, say no.
+        By default it is asked only where the answer can change the threshold, at most `budget`
+        times. With depth=J it is asked about the first J results of every query instead.
         """
         queries = list(queries)
-        if depth and judge is None:
-            raise ValueError("depth > 0 needs a judge function")
-        ids, sc = self.index.search(queries, depth=min(depth + 1, len(self.docs)))
+        if judge is None and (depth or budget):
+            raise ValueError("depth and budget need a judge function")
+        ids, sc = self.index.search(queries, depth=min(100, len(self.docs)))
+        rankings, norms = list(zip(ids, sc)), self.index.query_norm(queries)
         rel = [(lambda d, q=q: bool(judge(q, d))) for q in queries]
-        self.threshold = partial_deletion_threshold(
-            list(zip(ids, sc)), rel, alpha, depth, norms=self.index.query_norm(queries))
+        if judge is not None and depth is None:
+            self.threshold, self.judgements = lazy_threshold(rankings, rel, alpha, norms=norms, budget=budget)
+        else:
+            self.threshold = partial_deletion_threshold(rankings, rel, alpha, depth or 0, norms=norms)
         return self.threshold
 
     def self_calibrate(self, alpha=0.1, n=300, kind="sentence", query_words=10, seed=0):

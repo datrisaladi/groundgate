@@ -8,6 +8,7 @@ import os
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 import gc
 import json
+import re
 import sys
 import time
 from collections import defaultdict
@@ -37,6 +38,10 @@ FEW, BOOT, TOP = (10, 20, 50), 1000, 10
 RES = ROOT / "results"
 
 
+def plain(t):
+    return re.sub(r"\W+", " ", t.lower()).strip()
+
+
 def load(name):
     d = fetch(name)
     ids, titles, texts = [], [], []
@@ -55,7 +60,14 @@ def load(name):
     with open(d / "queries.jsonl", encoding="utf-8") as f:
         text = {r["_id"]: r["text"] for r in map(json.loads, f)}
     qids = sorted(rel)
-    self_doc = [{pos[x]} if name == "arguana" and x in pos else set() for x in qids]
+    # ArguAna queries are corpus documents, and some occur again under another ID, so copies
+    # are matched by text as well as by ID.
+    self_doc = [set() for _ in qids]
+    if name == "arguana":
+        same = defaultdict(set)
+        for i, t in enumerate(texts):
+            same[plain(t)].add(i)
+        self_doc = [same[plain(text[x])] | ({pos[x]} if x in pos else set()) for x in qids]
     return titles, texts, [text[x] for x in qids], [rel[x] - s for x, s in zip(qids, self_doc)], self_doc
 
 
