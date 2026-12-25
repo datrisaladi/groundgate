@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "groundgate"
+version = "0.1.0"
+description = "Decide whether retrieval found enough support to answer, or abstain"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Datri Saranya Saladi" }]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "scikit-learn>=1.3"]
+
+[project.optional-dependencies]
+api = ["fastapi", "uvicorn"]
+experiments = ["pandas", "matplotlib"]
+dev = ["pytest", "httpx", "fastapi"]
+
+[project.scripts]
+groundgate = "groundgate.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
