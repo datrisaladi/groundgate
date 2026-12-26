@@ -30,3 +30,9 @@ No setting may change after held-out results are seen. Anything added later is l
 2. **Lazy judging** (`lazy_threshold`) was added after an independent review pointed out that only an upper order statistic is needed. It returns the fully judged threshold, whose rate and coverage were already planned results. Only its number of judgements is new.
 3. **Exact expected rates**, the comparison with a gate that answers at random, and the share of all queries answered were added (`experiments/added.py`).
 4. The dense retriever had not been evaluated when items 1 to 3 were decided.
+
+## Dense retriever (26 December 2026)
+
+Finished last, on four forums, SciDocs, SciFact, NFCorpus and ArguAna. FiQA was skipped to save time, as the protocol allows. The lexical results
+were known by then; the method, scores, depths and analysis were not changed. Lazy judging and the exact rates (added after the lexical results) were
+applied in the same way. The label-free pseudo-query heuristic was run only with the lexical retrievers.

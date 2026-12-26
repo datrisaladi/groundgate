@@ -10,7 +10,7 @@ A small Python library, CLI and FastAPI demo that decides whether a retrieval sy
 - With **no labels**, the false-answer target holds, but the gate answers at most a share alpha of all queries.
 - **Lazy judging** asks about a result only if it can still change the threshold. For 50 queries and top-1 scores it needed about **8 yes/no judgements in total** and gives *exactly* the threshold of full labelling.
 - The guarantee survives relevant documents that the judge overlooks. It does not survive irrelevant documents marked as relevant.
-- **The scores are weak.** Even with full labels the gate covers only 8 to 29% of supported queries at a target of 0.10. Calibration makes a score safe, not informative. This is a research tool, not a production safety control.
+- **The scores are weak.** Even with full labels the gate covers only 8 to 31% of supported queries at a target of 0.10. Calibration makes a score safe, not informative. This is a research tool, not a production safety control.
 
 ## How it works
 
@@ -48,12 +48,15 @@ SciDocs and four CQADupStack forums, top-1 score, target 0.10, mean over 200 ran
 | TF-IDF | **Ours**, first result of 50 queries | 0.096 | 0.091 to 0.100 | 0.220 | 50 |
 | TF-IDF | **Ours**, lazy judging of 50 queries | 0.098 | 0.091 to 0.101 | 0.224 | 8 |
 | TF-IDF | **Ours**, lazy judging of all queries | 0.100 | 0.099 to 0.101 | 0.231 | 70 |
+| MiniLM | Moved from another corpus | 0.220 | 0.001 to 0.613 | 0.376 | full labels elsewhere |
+| MiniLM | **Ours**, no labels | 0.040 | 0.019 to 0.070 | 0.140 | 0 |
+| MiniLM | **Ours**, first result of 50 queries | 0.095 | 0.092 to 0.099 | 0.249 | 50 |
+| MiniLM | **Ours**, lazy judging of 50 queries | 0.101 | 0.100 to 0.102 | 0.258 | 11 |
+| MiniLM | **Ours**, lazy judging of all queries | 0.099 | 0.098 to 0.100 | 0.262 | 97 |
 
 ![Held-out results](results/figures/fig5_partial_deletion.png)
 
 The corpora, scores and questions were fixed in [`docs/protocol.md`](docs/protocol.md) before these results were computed. Lazy judging and a data correction came later and are listed there. Other scores and targets are in [`results/confirm.csv`](results/confirm.csv) and [`results/added.csv`](results/added.csv).
-
-A run with a dense retriever (MiniLM) is planned in the protocol and still in progress.
 
 ## Development study
 
