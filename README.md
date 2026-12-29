@@ -95,6 +95,12 @@ Weighted conformal calibration stayed safe mainly by abstaining. The pseudo-quer
 
 ## Quickstart
 
+Use `gate.decide_many(["first question", "second question"], k=5)` to reuse a calibrated
+index and score queries in order. For the demo service, POST to `/decide/batch` with
+`queries` (1 to 128 strings) instead of `query`. The demo self-calibrates once per
+request using a heuristic without a coverage guarantee. For judged calibration use
+either a total `budget` or per-query `depth`. Read `gate.judgements` for the actual cost.
+
 ```bash
 pip install -e ".[api,experiments,dev]"
 pytest -q

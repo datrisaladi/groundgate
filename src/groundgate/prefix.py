@@ -70,6 +70,10 @@ def lazy_threshold(rankings, relevant, alpha, g=top1, norms=None, budget=None):
     bound, lower its bound when a result is relevant, and stop when enough of the largest
     values are exact. If a budget runs out first, the threshold is larger but still valid.
     """
+    if not 0 < alpha < 1:
+        raise ValueError("alpha must be in (0, 1)")
+    if budget is not None and (type(budget) is not int or budget < 0):
+        raise ValueError("budget must be a non-negative integer")
     n = len(rankings)
     k = int(np.ceil((1 - alpha) * (n + 1) - 1e-12))
     if k > n:

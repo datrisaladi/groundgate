@@ -29,6 +29,8 @@ class _SparseIndex:
 
         Ties break on document position. Slots with no matching term score 0.
         """
+        if depth < 1 or batch < 1:
+            raise ValueError("depth and batch must be positive")
         depth = min(depth, self.n_docs)
         Q = self._query_matrix(queries)
         ids = np.zeros((Q.shape[0], depth), dtype=np.int32)
@@ -36,7 +38,11 @@ class _SparseIndex:
         for s in range(0, Q.shape[0], batch):
             dense = (Q[s:s + batch] @ self.W).toarray()
             for i, row in enumerate(dense):
-                part = np.argpartition(-row, depth - 1)[:depth]
+                # Partition alone can select arbitrary members of a tie at the cutoff.
+                cutoff = np.partition(row, len(row) - depth)[len(row) - depth]
+                above = np.flatnonzero(row > cutoff)
+                tied = np.flatnonzero(row == cutoff)[:depth - len(above)]
+                part = np.concatenate((above, tied))
                 order = part[np.lexsort((part, -row[part]))]
                 ids[s + i], scores[s + i] = order, row[order]
         return ids, scores
@@ -46,7 +52,7 @@ class _SparseIndex:
         the maximum IDF, so a query made mostly of unknown words gets a low score."""
         analyse, vocab, top = self.vec.build_analyzer(), self.vec.vocabulary_, float(self.idf.max())
         return np.array([max(sum(float(self.idf[vocab[t]]) if t in vocab else top
-                                 for t in set(analyse(q))), 1e-6) for q in queries])
+                                 for t in sorted(set(analyse(q)))), 1e-6) for q in queries])
 
 
 class BM25Index(_SparseIndex):
